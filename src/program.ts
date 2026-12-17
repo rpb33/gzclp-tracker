@@ -1,0 +1,171 @@
+import { baseGrams, type Equipment, type Loading, type PlateCalculator } from './plates.js'
+
+export const routineIds = ['A', 'B', 'C', 'D'] as const
+export const tiers = ['T1', 'T2', 'T3'] as const
+export type Routine = typeof routineIds[number]
+export type Tier = typeof tiers[number]
+export type Stage = 1 | 2 | 3
+export type Status = 'COMPLETE' | 'FAIL'
+export type Increment = keyof typeof defaultIncrements
+export type Settings = { increments: Record<Increment, number>; keepAwake: boolean }
+
+export const defaultIncrements = { t1Lower: 4000, t1Upper: 2000, t2Lower: 2000, t2Upper: 1000, t3: 1000 }
+export const incrementLabels: Record<Increment, string> = {
+  t1Lower: 'T1 lower body', t1Upper: 'T1 upper body',
+  t2Lower: 'T2 lower body', t2Upper: 'T2 upper body', t3: 'T3 pulling',
+}
+export const incrementKeys = Object.keys(defaultIncrements) as Increment[]
+
+type Prescription = {
+  name: string; equipment: Equipment; stage: Stage | null; requested: number; increment: Increment
+}
+
+export const routines: Record<Routine, Record<Tier, Prescription>> = {
+  A: {
+    T1: { name: 'Squat', equipment: 'barbell', stage: 1, requested: 57000, increment: 't1Lower' },
+    T2: { name: 'Bench press', equipment: 'barbell', stage: 2, requested: 36000, increment: 't2Upper' },
+    T3: { name: 'Lat pulldown', equipment: 'machine', stage: null, requested: 30000, increment: 't3' },
+  },
+  B: {
+    T1: { name: 'Overhead press', equipment: 'barbell', stage: 2, requested: 27500, increment: 't1Upper' },
+    T2: { name: 'Deadlift', equipment: 'barbell', stage: 1, requested: 42000, increment: 't2Lower' },
+    T3: { name: 'Bicep curl', equipment: 'dumbbells', stage: null, requested: 8000, increment: 't3' },
+  },
+  C: {
+    T1: { name: 'Bench press', equipment: 'barbell', stage: 1, requested: 36000, increment: 't1Upper' },
+    T2: { name: 'Squat', equipment: 'barbell', stage: 1, requested: 36000, increment: 't2Lower' },
+    T3: { name: 'Chest fly', equipment: 'dumbbells', stage: null, requested: 7000, increment: 't3' },
+  },
+  D: {
+    T1: { name: 'Deadlift', equipment: 'barbell', stage: 1, requested: 54000, increment: 't1Lower' },
+    T2: { name: 'Overhead press', equipment: 'barbell', stage: 3, requested: 22000, increment: 't2Upper' },
+    T3: { name: 'Seated row', equipment: 'machine', stage: null, requested: 35000, increment: 't3' },
+  },
+}
+
+export type SetEntry = {
+  kind: 'warmup' | 'work'; index: number; prescribed: number; ceiling: number
+  load: Loading | null; reps: number | null; status: Status | null
+}
+
+export type Exercise = {
+  tier: Tier; name: string; equipment: Equipment; stage: Stage | null; requested: number; sets: SetEntry[]
+}
+
+export type Workout = { id: string; routine: Routine; started: string; exercises: Exercise[] }
+export type Session = Workout & { ended: string }
+export type Next = {
+  stage: Stage | null; grams: number | null; reason: 'increase' | 'ceiling' | 'inventory' | 'fail' | 'reset'
+  attempted: number | null
+}
+export type Progression = Partial<Record<Routine, Record<Tier, Next>>>
+export type Data = { settings: Settings; sessions: Session[]; progression: Progression; active: Workout | null }
+
+export const freshData = (): Data => ({
+  settings: { increments: { ...defaultIncrements }, keepAwake: true },
+  sessions: [], progression: {}, active: null,
+})
+
+export function workReps(tier: Tier, stage: Stage | null): number[] {
+  if (tier === 'T3') return [10, 10, 15]
+  const level = stage ?? 1
+  if (tier === 'T1') return Array<number>(level + 3).fill(5 - level)
+  return Array<number>(3).fill(12 - 2 * level)
+}
+
+export function warmupCeiling(grams: number, index: number): number {
+  if (index === 0) return 17000
+  return percentFloor(grams, [50, 70, 90][index - 1])
+}
+
+function percentFloor(grams: number, percent: number): number {
+  return Math.floor(grams / 100) * percent + Math.floor((grams % 100) * percent / 100)
+}
+
+export function makeExercise(calculator: PlateCalculator, routine: Routine, tier: Tier, stage: Stage | null, requested: number): Exercise {
+  const { name, equipment } = routines[routine][tier]
+  const load = calculator.resolve(equipment, requested)
+  const warmups = tier === 'T3' ? [] : [10, 5, 3, 2].map((prescribed, index) => ({
+    prescribed,
+    ceiling: index === 0 || load ? warmupCeiling(load?.grams ?? 0, index) : 0,
+  }))
+  return {
+    tier, name, equipment, stage, requested,
+    sets: [
+      ...warmups.map(({ ceiling, prescribed }, index): SetEntry => ({
+        kind: 'warmup', index, prescribed, ceiling, load: calculator.resolve(equipment, ceiling), reps: null, status: null,
+      })),
+      ...workReps(tier, stage).map((prescribed, index): SetEntry => ({
+        kind: 'work', index, prescribed, ceiling: requested, load, reps: null, status: null,
+      })),
+    ],
+  }
+}
+
+export function planRoutine(calculator: PlateCalculator, data: Data, routine: Routine, overrides: Partial<Record<Tier, number>> = {}): Exercise[] {
+  return tiers.map(tier => {
+    const seed = routines[routine][tier]
+    const next = data.progression[routine]?.[tier]
+    return makeExercise(
+      calculator, routine, tier, next?.stage ?? seed.stage,
+      overrides[tier] ?? next?.grams ?? (next ? baseGrams[seed.equipment] : seed.requested),
+    )
+  })
+}
+
+export function workSets(exercise: Exercise): SetEntry[] {
+  return exercise.sets.filter(set => set.kind === 'work')
+}
+
+export function fullyLogged(set: SetEntry): boolean {
+  return set.reps !== null && (set.load ? set.status !== null : set.status === 'FAIL' && set.reps === 0)
+}
+
+export function lastSession(data: Data, routine: Routine): Session | undefined {
+  return data.sessions.findLast(session => session.routine === routine)
+}
+
+export function previousSet(session: Session | undefined, tier: Tier, set: SetEntry): SetEntry | undefined {
+  return session?.exercises.find(exercise => exercise.tier === tier)?.sets.find(
+    previous => previous.kind === set.kind && previous.index === set.index,
+  )
+}
+
+export function finishWorkout(data: Data, calculator: PlateCalculator, id: string, ended: string): void {
+  const workout = data.active
+  if (workout?.id !== id) throw new Error('This workout has already ended or changed.')
+  if (workout.exercises.some(exercise => exercise.sets.some(set => !fullyLogged(set)))) {
+    throw new Error('Enter actual reps and choose COMPLETE or FAIL for every set.')
+  }
+  const next = {} as Record<Tier, Next>
+  for (const exercise of workout.exercises) {
+    const { tier, stage, equipment } = exercise
+    const work = workSets(exercise)
+    const grams = work[0].load?.grams
+    if (grams === undefined) throw new Error('Set an achievable work target before finishing.')
+    if (work.some(set => set.status === 'FAIL')) {
+      if (stage === 3) next[tier] = { stage: 1, grams: null, reason: 'reset', attempted: null }
+      else next[tier] = { stage: stage === null ? null : stage === 1 ? 2 : 3, grams, reason: 'fail', attempted: null }
+      continue
+    }
+    const increment = data.settings.increments[routines[workout.routine][tier].increment]
+    const attempted = Math.min(Number.MAX_SAFE_INTEGER, grams + increment)
+    const resolved = calculator.resolve(equipment, attempted)?.grams ?? grams
+    const reason = resolved === grams ? 'ceiling' : resolved > grams ? 'increase' : 'inventory'
+    next[tier] = { stage, grams: resolved, reason, attempted }
+  }
+  const endTime = Math.max(Date.parse(ended), Date.parse(workout.started))
+  data.sessions.push({ ...workout, ended: new Date(endTime).toISOString() })
+  data.sessions.sort((a, b) => a.ended.localeCompare(b.ended))
+  data.progression[workout.routine] = next
+  data.active = null
+}
+
+export function saveReset(data: Data, calculator: PlateCalculator, routine: Routine, tier: Tier, requested: number): void {
+  const next = data.progression[routine]?.[tier]
+  if (!next || next.reason !== 'reset' || next.grams !== null) throw new Error('This reset has already been resolved.')
+  const load = calculator.resolve(routines[routine][tier].equipment, requested)
+  if (!load) throw new Error('Enter a target at or above the equipment base.')
+  next.grams = load.grams
+  next.attempted = requested
+}
