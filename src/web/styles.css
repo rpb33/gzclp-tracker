@@ -182,7 +182,9 @@ select, .dialog-field input, .kg-field input { min-height: 44px; padding: 6px 9p
 .chart-axis-options input:focus-visible + span { outline: 3px solid #386ac2; outline-offset: 1px; }
 .chart-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 14px; }
 .chart-heading { display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: baseline; justify-content: space-between; }
-.chart-heading small { color: var(--muted); }
+.chart-latest { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: .78rem; }
+.chart-latest > div { display: flex; gap: 5px; align-items: baseline; }
+.chart-latest dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
 .chart-card p { margin-top: 8px; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0; margin: 0 0 14px; list-style: none; color: var(--muted); font-size: .79rem; }
 .chart-legend li { display: flex; align-items: center; gap: 6px; }

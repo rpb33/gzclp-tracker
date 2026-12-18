@@ -18,10 +18,10 @@ const calculator = sample(`25,50,red,2
 
 test('every routine gets its independent seed stages, requested loads and achievable loads', () => {
   const expected = {
-    A: [[1, 57000, 57000], [2, 36000, 32000], [null, 30000, 30000]],
-    B: [[2, 27500, 27000], [1, 42000, 42000], [null, 8000, 7000]],
-    C: [[1, 36000, 32000], [1, 36000, 32000], [null, 7000, 7000]],
-    D: [[1, 54000, 52000], [3, 22000, 22000], [null, 35000, 35000]],
+    A: [[1, 54000, 52000], [2, 30000, 27000], [null, 30000, 30000]],
+    B: [[2, 29000, 27000], [1, 44000, 42000], [null, 8000, 7000]],
+    C: [[1, 38000, 37000], [1, 38000, 37000], [null, 7000, 7000]],
+    D: [[1, 57000, 57000], [3, 23000, 22000], [null, 35000, 35000]],
   }
   for (const [routine, rows] of Object.entries(expected)) {
     assert.deepEqual(planRoutine(calculator, freshData(), routine).map(exercise => [
@@ -97,14 +97,15 @@ test('success uses work sets only, repeats insufficient increments, and does not
   const data = freshData()
   session(data, 'A', 1)
   assert.deepEqual(Object.values(data.progression.A).map(item => [item.stage, item.grams, item.reason]), [
-    [1, 57000, 'ceiling'], [2, 32000, 'ceiling'], [null, 30000, 'ceiling'],
+    [1, 52000, 'ceiling'], [2, 27000, 'ceiling'], [null, 30000, 'ceiling'],
   ])
+  assert.deepEqual(planRoutine(calculator, data, 'A').map(exercise => exercise.requested), [52000, 27000, 30000])
   session(data, 'A', 2)
-  assert.equal(data.progression.A.T1.attempted, 61000)
+  assert.equal(data.progression.A.T1.attempted, 56000)
   data.settings.increments.t1Lower = 6000
   data.settings.increments.t3 = 6000
   session(data, 'A', 3)
-  assert.equal(data.progression.A.T1.grams, 62000)
+  assert.equal(data.progression.A.T1.grams, 57000)
   assert.equal(data.progression.A.T3.grams, 35000)
   assert.throws(() => finishWorkout(data, calculator, '3', new Date().toISOString()), /already ended/)
 })
@@ -120,8 +121,8 @@ test('next stages and pending resets are tier-specific and survive a backup roun
   assert.equal(restored.progression.D.T2.grams, 27000)
   assert.equal(restored.progression.D.T2.stage, 1)
   assert.equal(planRoutine(calculator, restored, 'B')[0].stage, 2)
-  assert.equal(planRoutine(calculator, restored, 'B')[0].requested, 27500)
-  assert.equal(planRoutine(calculator, restored, 'B')[1].requested, 42000)
+  assert.equal(planRoutine(calculator, restored, 'B')[0].requested, 29000)
+  assert.equal(planRoutine(calculator, restored, 'B')[1].requested, 44000)
   assert.deepEqual(readBackup(JSON.stringify(makeBackup(restored))).progression, restored.progression)
 })
 

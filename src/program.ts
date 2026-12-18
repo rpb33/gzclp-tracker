@@ -22,23 +22,23 @@ type Prescription = {
 
 export const routines: Record<Routine, Record<Tier, Prescription>> = {
   A: {
-    T1: { name: 'Squat', equipment: 'barbell', stage: 1, requested: 57000, increment: 't1Lower' },
-    T2: { name: 'Bench press', equipment: 'barbell', stage: 2, requested: 36000, increment: 't2Upper' },
+    T1: { name: 'Squat', equipment: 'barbell', stage: 1, requested: 54000, increment: 't1Lower' },
+    T2: { name: 'Bench press', equipment: 'barbell', stage: 2, requested: 30000, increment: 't2Upper' },
     T3: { name: 'Lat pulldown', equipment: 'machine', stage: null, requested: 30000, increment: 't3' },
   },
   B: {
-    T1: { name: 'Overhead press', equipment: 'barbell', stage: 2, requested: 27500, increment: 't1Upper' },
-    T2: { name: 'Deadlift', equipment: 'barbell', stage: 1, requested: 42000, increment: 't2Lower' },
+    T1: { name: 'Overhead press', equipment: 'barbell', stage: 2, requested: 29000, increment: 't1Upper' },
+    T2: { name: 'Deadlift', equipment: 'barbell', stage: 1, requested: 44000, increment: 't2Lower' },
     T3: { name: 'Bicep curl', equipment: 'dumbbells', stage: null, requested: 8000, increment: 't3' },
   },
   C: {
-    T1: { name: 'Bench press', equipment: 'barbell', stage: 1, requested: 36000, increment: 't1Upper' },
-    T2: { name: 'Squat', equipment: 'barbell', stage: 1, requested: 36000, increment: 't2Lower' },
+    T1: { name: 'Bench press', equipment: 'barbell', stage: 1, requested: 38000, increment: 't1Upper' },
+    T2: { name: 'Squat', equipment: 'barbell', stage: 1, requested: 38000, increment: 't2Lower' },
     T3: { name: 'Chest fly', equipment: 'dumbbells', stage: null, requested: 7000, increment: 't3' },
   },
   D: {
-    T1: { name: 'Deadlift', equipment: 'barbell', stage: 1, requested: 54000, increment: 't1Lower' },
-    T2: { name: 'Overhead press', equipment: 'barbell', stage: 3, requested: 22000, increment: 't2Upper' },
+    T1: { name: 'Deadlift', equipment: 'barbell', stage: 1, requested: 57000, increment: 't1Lower' },
+    T2: { name: 'Overhead press', equipment: 'barbell', stage: 3, requested: 23000, increment: 't2Upper' },
     T3: { name: 'Seated row', equipment: 'machine', stage: null, requested: 35000, increment: 't3' },
   },
 }

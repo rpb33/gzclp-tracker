@@ -1,4 +1,5 @@
 import { routineIds, routines, tiers, workSets, type Session, type Stage, type Tier } from './program.js'
+import type { Equipment } from './plates.js'
 import { dateTime, html, kg, loadLabel, shortDate } from './views.js'
 
 export const dateRanges = [
@@ -14,10 +15,15 @@ export type ChartFilters = {
 
 type Point = { time: number; sessionNumber: number; grams: number; tier: Tier; stage: Stage | null; failed: boolean }
 type ChartAxis = { mode: ChartFilters['axis']; first: number; last: number }
-const exercises = new Map(routineIds.flatMap(id => tiers.map(tier => {
-  const { name, equipment } = routines[id][tier]
-  return [name, equipment] as const
-})))
+const exercises = new Map<string, { equipment: Equipment; tiers: Set<Tier> }>()
+for (const id of routineIds) {
+  for (const tier of tiers) {
+    const { name, equipment } = routines[id][tier]
+    const exercise = exercises.get(name) ?? { equipment, tiers: new Set<Tier>() }
+    exercise.tiers.add(tier)
+    exercises.set(name, exercise)
+  }
+}
 
 const graph = { left: 62, right: 400, top: 18, bottom: 167 }
 const day = 86_400_000
@@ -147,12 +153,16 @@ export function chartsView(sessions: Session[], filters: ChartFilters): string {
       <li><i class="trace t1"></i>T1</li><li><i class="trace t2"></i>T2</li><li><i class="trace t3"></i>T3</li>
       <li><i class="chart-result complete"></i>Complete</li><li><i class="chart-result fail"></i>Fail</li>
     </ul>
-    <div class="chart-layout">${[...exercises].map(([name, equipment]) => {
-      const points = series.get(name)
-      const latest = points?.at(-1)
+    <div class="chart-layout">${[...exercises].map(([name, { equipment, tiers: exerciseTiers }]) => {
+      const points = series.get(name) ?? []
+      const weights = tiers.filter(tier => exerciseTiers.has(tier)).map(tier => {
+        const latest = points.findLast(point => point.tier === tier)
+        const label = tier === 'T3' ? 'Latest' : `${tier} latest`
+        return `<div data-tier="${tier}"><dt class="trace ${tier.toLowerCase()}">${label}</dt><dd>${latest ? loadLabel(latest.grams, equipment) : '—'}</dd></div>`
+      }).join('')
       return `<section class="panel chart-card">
-        <div class="chart-heading"><h2>${html(name)}</h2>${latest ? `<small>Latest ${loadLabel(latest.grams, equipment)}</small>` : ''}</div>
-        ${points?.length ? chart(name, equipment === 'dumbbells', points, axis) : `<p>${sessions.length ? 'No workouts in this range.' : 'No workouts logged yet.'}</p>`}
+        <div class="chart-heading"><h2>${html(name)}</h2>${points.length ? `<dl class="chart-latest" aria-label="Latest weights">${weights}</dl>` : ''}</div>
+        ${points.length ? chart(name, equipment === 'dumbbells', points, axis) : `<p>${sessions.length ? 'No workouts in this range.' : 'No workouts logged yet.'}</p>`}
       </section>`
     }).join('')}</div>`
 }

@@ -236,21 +236,21 @@ Initialisation on first use (no historical data yet)
 For the first time the app is used (i.e. there is no previously completed routine of that type), use:
 
 Routine type GZCLP A
-T1 Squat – Stage 1 – 57 kg
-T2 Bench press – Stage 2 – 36 kg
+T1 Squat – Stage 1 – 54 kg
+T2 Bench press – Stage 2 – 30 kg
 T3 Lat pulldown – 30 kg
 
 Routine type GZCLP B
-T1 Overhead press  – Stage 2 – 27.5 kg
-T2 Deadlift – Stage 1 – 42 kg
+T1 Overhead press  – Stage 2 – 29 kg
+T2 Deadlift – Stage 1 – 44 kg
 T3 Bicep curl – 8 kg per dumbbell
 
 Routine type GZCLP C
-T1 Bench press – Stage 1 – 36 kg
-T2 Squat – Stage 1 – 36 kg
+T1 Bench press – Stage 1 – 38 kg
+T2 Squat – Stage 1 – 38 kg
 T3 Chest fly – 7 kg per dumbbell
 
 Routine type GZCLP D
-T1 Deadlift – Stage 1 – 54 kg
-T2 Overhead press – Stage 3 – 22 kg
+T1 Deadlift – Stage 1 – 57 kg
+T2 Overhead press – Stage 3 – 23 kg
 T3 Seated row – 35 kg
