@@ -182,6 +182,20 @@ function nextProgression(workout: Workout, calculator: PlateCalculator, settings
   return next
 }
 
+export function saveIncrements(data: Data, calculator: PlateCalculator, increments: Settings['increments']): void {
+  data.settings.increments = increments
+  for (const routine of routineIds) {
+    const session = lastSession(data, routine)
+    if (!session) continue
+    const next = nextProgression(session, calculator, data.settings)
+    for (const tier of tiers) {
+      const saved = data.progression[routine]?.[tier]
+      if (next[tier].reason === 'reset' && saved?.reason === 'reset') next[tier] = saved
+    }
+    data.progression[routine] = next
+  }
+}
+
 export function saveReset(data: Data, calculator: PlateCalculator, routine: Routine, tier: Tier, requested: number): void {
   if (!pendingTargets(data, routine).includes(tier)) throw new Error('This reset has already been resolved.')
   const equipment = routines[routine][tier].equipment

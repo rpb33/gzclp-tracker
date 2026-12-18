@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseInventory, parseKg, PlateCalculator } from '../dist/gzclp-tracker/modules/plates.js'
-import { deleteSession, finishWorkout, freshData, lastSession, makeExercise, planRoutine, previousSet, saveReset, workSets } from '../dist/gzclp-tracker/modules/program.js'
+import { deleteSession, finishWorkout, freshData, lastSession, makeExercise, planRoutine, previousSet, saveIncrements, saveReset, workSets } from '../dist/gzclp-tracker/modules/program.js'
 import { applyBackup, makeBackup, readBackup } from '../dist/gzclp-tracker/modules/storage.js'
 
 const header = 'weightKg,diameterMm,color,quantity\n'
@@ -126,6 +126,34 @@ test('next stages and pending resets are tier-specific and survive a backup roun
   assert.deepEqual(readBackup(JSON.stringify(makeBackup(restored))).progression, restored.progression)
 })
 
+test('saving increments recalculates upcoming targets from logged weights across routines', () => {
+  const data = freshData()
+  session(data, 'A', 1)
+  session(data, 'B', 2, ['T2'])
+  session(data, 'D', 3, ['T2'])
+  saveReset(data, calculator, 'D', 'T2', 32000)
+  const restored = freshData()
+  applyBackup(restored, readBackup(JSON.stringify(makeBackup(data))))
+  restored.active = { id: 'draft', started: new Date().toISOString(), routine: 'A', exercises: planRoutine(calculator, restored, 'A') }
+  const draft = structuredClone(restored.active)
+
+  saveIncrements(restored, calculator, { ...restored.settings.increments, t1Lower: 6000, t1Upper: 6000, t3: 6000 })
+  assert.deepEqual(restored.progression.A.T1, { stage: 1, grams: 57000, reason: 'increase', attempted: 58000 })
+  assert.equal(restored.progression.A.T3.grams, 35000)
+  assert.equal(restored.progression.B.T1.grams, 32000)
+  assert.deepEqual(restored.progression.B.T2, data.progression.B.T2)
+  assert.equal(restored.progression.D.T1.grams, 62000)
+  assert.deepEqual(restored.progression.D.T2, data.progression.D.T2)
+  assert.equal(restored.progression.C, undefined)
+  assert.deepEqual(restored.sessions, data.sessions)
+  assert.deepEqual(restored.active, draft)
+  assert.deepEqual(readBackup(JSON.stringify(makeBackup(restored))).progression, restored.progression)
+
+  saveIncrements(restored, calculator, { ...restored.settings.increments, t1Lower: 0 })
+  assert.equal(restored.progression.A.T1.grams, 52000)
+  assert.equal(restored.progression.D.T1.grams, 57000)
+})
+
 test('after a T1 reset, inline history uses the Stage 1 work set count and keeps the full prior session', () => {
   const data = freshData()
   session(data, 'A', 1, ['T1'])
@@ -169,6 +197,9 @@ test('a workout can leave both Stage 3 resets pending and resolve them independe
   session(data, 'D', 3, ['T1', 'T2'])
   const restored = freshData()
   applyBackup(restored, readBackup(JSON.stringify(makeBackup(data))))
+  assert.equal(restored.progression.D.T1.grams, null)
+  assert.equal(restored.progression.D.T2.grams, null)
+  saveIncrements(restored, calculator, { ...restored.settings.increments, t1Lower: 6000 })
   assert.equal(restored.progression.D.T1.grams, null)
   assert.equal(restored.progression.D.T2.grams, null)
   saveReset(restored, calculator, 'D', 'T1', 42000)

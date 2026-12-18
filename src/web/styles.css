@@ -135,6 +135,8 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 .session-lifts { padding: 0; margin: 17px 0; list-style: none; display: grid; gap: 8px; font-size: .84rem; }
 .session-lifts span { font-size: .69rem; font-weight: 800; color: #5a6575; display: inline-block; width: 31px; }
 .session-count { font-size: .78rem; color: var(--muted); }
+.session-timer { font-size: .78rem; color: var(--muted); margin-bottom: 6px; white-space: nowrap; }
+.session-timer strong { margin-left: 3px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .session-card progress { width: 100%; height: 8px; margin: 7px 0; accent-color: var(--complete); }
 .reset-note { margin-top: 9px; color: var(--accent); background: var(--accent-surface); font-size: .8rem; padding: 8px; border-radius: 6px; }
 .exercise-weight .reset-status { color: var(--accent); font-weight: 750; }
@@ -155,7 +157,8 @@ select, .dialog-field input, .kg-field input { min-height: 44px; padding: 6px 9p
 .history-card-actions .danger { margin-right: 12px; }
 .page-title:has(.danger) { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .history-link { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 15px; border: 0; background: transparent; text-align: left; color: var(--ink); }
-.history-link small { display: block; color: var(--muted); margin-top: 3px; }
+.history-timing { display: grid; gap: 3px; font-size: .78rem; color: var(--muted); margin-top: 3px; }
+.history-times { display: flex; flex-wrap: wrap; gap: 2px 10px; font-variant-numeric: tabular-nums; }
 .history-card table { width: 100%; border-collapse: collapse; text-align: left; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .history-card td, .history-card th { padding: 6px 10px; border-top: 1px solid var(--line); }
 .history-card th { font-weight: 670; }
@@ -237,8 +240,9 @@ dialog p { margin-top: 7px; color: var(--muted); font-size: .89rem; }
   .workout-layout, .settings-layout { grid-template-columns: 1fr; gap: 15px; }
   .session-card { position: sticky; bottom: calc(63px + env(safe-area-inset-bottom)); top: auto; padding: 9px; z-index: 1; box-shadow: 0 3px 17px #26344920; }
   .session-card h2, .session-lifts, .session-tag { display: none; }
-  .session-details { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
-  .session-details .reset-note { margin: 0; padding: 2px 4px; }
+  .session-details { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 7px; }
+  .session-timer { margin: 0; }
+  .session-details .reset-note { flex-basis: 100%; margin: 0; padding: 2px 4px; }
   .session-card progress { max-width: 35%; }
   .session-actions { flex-direction: row; margin-top: 5px; }
   .exercise summary, .set-row { padding-inline: 10px; }

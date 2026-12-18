@@ -1,11 +1,11 @@
 import { parseInventory, parseKg, PlateCalculator } from './plates.js'
 import {
   deleteSession, finishWorkout, freshData, fullyLogged, incrementKeys, loadOrBase, makeExercise, pendingTargets, planRoutine,
-  routines, saveReset, type Data, type Routine, type SetEntry, type Status, type Tier,
+  routines, saveIncrements, saveReset, type Data, type Routine, type SetEntry, type Status, type Tier,
 } from './program.js'
 import { applyBackup, makeBackup, openStorage, readBackup, type Storage } from './storage.js'
 import { setupWakeLock } from './wake.js'
-import { dateTime, historyView, html, kg, settingsView, targetFeedback, workoutView } from './views.js'
+import { dateTime, formatDuration, historyView, html, kg, settingsView, targetFeedback, workoutView } from './views.js'
 import { chartsView, dateRanges, sessionRanges, type ChartFilters } from './charts.js'
 
 const main = document.querySelector<HTMLElement>('#main')!
@@ -30,6 +30,7 @@ let historyId: string | null = null
 let overrides: Partial<Record<Tier, number>> = {}
 const opened = new Set<Tier>(['T1'])
 let dismissNotice = 0
+let workoutTimer = 0
 let dialogAction: ((form: HTMLFormElement) => void | Promise<void>) | undefined
 let submitsPending = false
 
@@ -60,6 +61,7 @@ function plan() {
 }
 
 function render(): void {
+  clearInterval(workoutTimer)
   const current = page()
   document.querySelectorAll<HTMLElement>('[data-page]').forEach(link => {
     if (link.dataset.page === current) link.setAttribute('aria-current', 'page')
@@ -68,7 +70,16 @@ function render(): void {
   if (current === 'history') main.innerHTML = historyView(data, filter, tierFilter, historyId)
   else if (current === 'charts') main.innerHTML = chartsView(data.sessions, chartFilters)
   else if (current === 'settings') main.innerHTML = settingsView(data)
-  else main.innerHTML = workoutView(data, routine(), plan(), opened, overrides)
+  else {
+    main.innerHTML = workoutView(data, routine(), plan(), opened, overrides)
+    const timer = main.querySelector<HTMLElement>('#workout-timer')
+    if (timer && data.active) {
+      const started = Date.parse(data.active.started)
+      workoutTimer = window.setInterval(() => {
+        timer.textContent = formatDuration(Date.now() - started, true)
+      }, 1000)
+    }
+  }
 }
 
 async function update(mutate: (latest: Data) => void): Promise<void> {
@@ -404,14 +415,14 @@ async function submit(event: SubmitEvent): Promise<void> {
   const form = event.target as HTMLFormElement
   if (form.id === 'settings-form') {
     const values = new FormData(form)
-    await update(latest => {
-      for (const key of incrementKeys) {
-        const value = parseKg(String(values.get(key)))
-        if (value === null) throw new Error('Enter a valid increment in kilograms for each tier.')
-        latest.settings.increments[key] = value
-      }
-    })
-    tell('Increments saved.')
+    const increments = { ...data.settings.increments }
+    for (const key of incrementKeys) {
+      const value = parseKg(String(values.get(key)))
+      if (value === null) throw new Error('Enter a valid increment in kilograms for each tier.')
+      increments[key] = value
+    }
+    await update(latest => saveIncrements(latest, calculator, increments))
+    tell('Increments saved. Upcoming targets recalculated.')
   } else if (dialog.contains(form) && dialogAction && !submitsPending) {
     const errorText = form.querySelector<HTMLElement>('.dialog-error')!
     errorText.hidden = true

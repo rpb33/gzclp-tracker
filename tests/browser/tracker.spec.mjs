@@ -113,6 +113,47 @@ async function finishWorkout(page) {
   await expect(page.getByText('Workout saved.', { exact: true })).toBeVisible()
 }
 
+test('elapsed time survives reload and history shows the recorded times and duration', async ({ page }) => {
+  const times = await page.evaluate(() => {
+    const start = new Date(2026, 7, 31, 23, 45)
+    const end = new Date(start.getTime() + 3_723_000)
+    const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+    return { start: start.toISOString(), end: end.toISOString(), startDate: date.format(start), endDate: date.format(end) }
+  })
+  await page.clock.setFixedTime(new Date(times.start))
+  await page.goto('./')
+  await startWorkout(page)
+  const timer = page.getByRole('timer', { name: 'Elapsed workout time' })
+  await expect(timer).toHaveText('00:00:00')
+  await page.clock.setFixedTime(new Date(times.end))
+  await expect(timer).toHaveText('01:02:03')
+  await page.reload()
+  await expect(timer).toHaveText('01:02:03')
+  await logSets(page)
+  await finishWorkout(page)
+  await expect(timer).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'History' }).click()
+  const timing = page.locator('.history-timing')
+  await expect(timing.locator('> time')).toHaveText(times.startDate)
+  await expect(timing).toContainText('Start 23:45')
+  await expect(timing).toContainText(`End 00:47 (${times.endDate})`)
+  await expect(timing).toContainText('Duration 01:02')
+  await page.getByRole('button', { name: /^GZCLP A / }).click()
+  await expect(timing).toContainText('Duration 01:02')
+  await expect(timing.locator('time').last()).toHaveAttribute('datetime', times.end)
+
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('spinbutton', { name: /T1 lower body/ }).fill('10')
+  await page.getByRole('button', { name: 'Save increments' }).click()
+  await expect(page.getByText('Increments saved. Upcoming targets recalculated.')).toBeVisible()
+  await page.getByRole('link', { name: 'Workout' }).click()
+  const nextSquat = loadLabel(barLoad(54000).grams + 10000)
+  await expect(page.locator('details[data-exercise="T1"] summary')).toContainText(nextSquat)
+  await page.reload()
+  await expect(page.locator('details[data-exercise="T1"] summary')).toContainText(nextSquat)
+})
+
 test('production assets are scoped and a workout can resume and finish offline', async ({ page, context }) => {
   await page.goto('./')
   await expect(page.getByRole('heading', { name: 'Workout', exact: true })).toBeVisible()

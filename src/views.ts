@@ -6,6 +6,14 @@ import {
 
 export const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 export const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const clockTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+export function formatDuration(milliseconds: number, withSeconds = false): string {
+  const seconds = Math.floor(Math.max(0, milliseconds) / 1000)
+  const hours = String(Math.floor(seconds / 3600)).padStart(2, '0')
+  const minutes = String(Math.floor(seconds / 60) % 60).padStart(2, '0')
+  return withSeconds ? `${hours}:${minutes}:${String(seconds % 60).padStart(2, '0')}` : `${hours}:${minutes}`
+}
 
 export function html(value: unknown): string {
   return String(value).replace(/[&<>"']/g, character => ({
@@ -117,6 +125,7 @@ export function workoutView(data: Data, routine: Routine, exercises: Exercise[],
         <div class="session-details"><span class="session-tag">${active ? 'In progress' : 'Session overview'}</span>
           <h2>GZCLP ${routine}</h2>
           <ul class="session-lifts">${exercises.map(exercise => `<li><span>${exercise.tier}</span>${exercise.name}</li>`).join('')}</ul>
+          ${active ? `<p class="session-timer">Elapsed <strong id="workout-timer" role="timer" aria-label="Elapsed workout time">${formatDuration(Date.now() - Date.parse(active.started), true)}</strong></p>` : ''}
           <p class="session-count" id="progress-label">${active ? `${logged} of ${total} sets logged` : `${total} sets including warm-ups`}</p>
           ${active ? `<progress id="session-progress" max="${total}" value="${logged}" aria-label="Sets logged"></progress>` : ''}
           ${pending.length ? `<p class="reset-note" id="pending-targets">Set the Stage 1 ${pending.length === 1 ? 'target' : 'targets'} for ${pending.join(' and ')}.</p>` : ''}
@@ -134,12 +143,28 @@ function counts(exercise: Exercise): [number, number] {
   return [work.filter(set => set.status === 'COMPLETE').length, work.filter(set => set.status === 'FAIL').length]
 }
 
+function sessionTiming(session: Session): string {
+  const start = new Date(session.started)
+  const end = new Date(session.ended)
+  const date = shortDate.format(start)
+  const endDate = shortDate.format(end)
+  const duration = formatDuration(end.getTime() - start.getTime())
+  return `<span class="history-timing">
+    <time datetime="${html(session.started)}">${date}</time>
+    <span class="history-times">
+      <span>Start <time datetime="${html(session.started)}">${clockTime.format(start)}</time></span>
+      <span>End <time datetime="${html(session.ended)}">${clockTime.format(end)}${date === endDate ? '' : ` (${endDate})`}</time></span>
+      <span>Duration ${duration}</span>
+    </span>
+  </span>`
+}
+
 export function historyView(data: Data, filter: Routine | 'all', tier: Tier | 'all', selected: string | null): string {
   const session = data.sessions.find(item => item.id === selected)
   if (session) return `
     <button type="button" class="text-button back" data-action="history-back">← All sessions</button>
     <div class="page-title"><div><h1>GZCLP ${session.routine}</h1>
-      <p>Started ${dateTime.format(new Date(session.started))}<br>Finished ${dateTime.format(new Date(session.ended))}</p>
+      <p>${sessionTiming(session)}</p>
     </div>${deleteButton(session)}</div>
     <div class="history-sections">${session.exercises.map(exercise => exerciseCard(exercise, 'history')).join('')}</div>`
   const sessions = data.sessions.filter(item => filter === 'all' || item.routine === filter).slice().reverse()
@@ -152,7 +177,7 @@ export function historyView(data: Data, filter: Routine | 'all', tier: Tier | 'a
       const exercises = item.exercises.filter(exercise => tier === 'all' || exercise.tier === tier)
       return `<article class="history-card">
         <div class="history-card-actions">
-          <button type="button" class="history-link" data-action="history-detail" data-id="${html(item.id)}"><span><strong>GZCLP ${item.routine}</strong><small>${dateTime.format(new Date(item.ended))}</small></span><span aria-hidden="true">→</span></button>
+          <button type="button" class="history-link" data-action="history-detail" data-id="${html(item.id)}"><span><strong>GZCLP ${item.routine}</strong>${sessionTiming(item)}</span><span aria-hidden="true">→</span></button>
           ${deleteButton(item)}
         </div>
         <table><thead><tr><th scope="col">Exercise</th><th scope="col">Work load</th><th scope="col">Complete</th><th scope="col">Fail</th></tr></thead>
@@ -172,7 +197,7 @@ function deleteButton(session: Session): string {
 export function settingsView(data: Data): string {
   return `<div class="page-title"><div><h1>Settings</h1><p>Set your progression increments and manage your on-device data.</p></div></div>
     <div class="settings-layout">
-      <form class="panel" id="settings-form"><h2>Weight increases</h2><p>Increases apply after all work sets are complete. Dumbbell weights are per hand.</p>
+      <form class="panel" id="settings-form"><h2>Weight increases</h2><p>Saving recalculates upcoming targets from the last workout of each routine. Increases apply when all work sets are complete. Dumbbell weights are per hand.</p>
         ${incrementKeys.map(key => `<label class="setting-row"><span>${incrementLabels[key]}</span><span class="kg-field"><input type="number" name="${key}" min="0" step="0.001" inputmode="decimal" value="${kg(data.settings.increments[key])}" required> kg</span></label>`).join('')}
         <button type="submit" class="primary">Save increments</button>
       </form>
