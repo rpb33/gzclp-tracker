@@ -172,6 +172,14 @@ select, .dialog-field input, .kg-field input { min-height: 44px; padding: 6px 9p
 .switch { width: 25px; height: 25px; accent-color: var(--complete); }
 .panel .primary, .panel .button-row { margin-top: 14px; }
 .button-row, .dialog-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.chart-axis-picker { min-width: 0; border: 0; padding: 0; margin: 0; }
+.chart-axis-picker legend { padding: 0; margin-bottom: 4px; font-size: .78rem; font-weight: 750; }
+.chart-axis-options { display: flex; gap: 3px; border-radius: 8px; background: #e6e9ef; padding: 3px; }
+.chart-axis-options label { position: relative; cursor: pointer; }
+.chart-axis-options input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.chart-axis-options span { display: grid; place-items: center; padding: 7px 11px; min-height: 44px; border-radius: 5px; color: var(--muted); }
+.chart-axis-options input:checked + span { background: var(--surface); box-shadow: 0 1px 2px #28354920; color: var(--accent); }
+.chart-axis-options input:focus-visible + span { outline: 3px solid #386ac2; outline-offset: 1px; }
 .chart-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 14px; }
 .chart-heading { display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: baseline; justify-content: space-between; }
 .chart-heading small { color: var(--muted); }

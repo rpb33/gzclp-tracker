@@ -1,12 +1,76 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { parseInventory, PlateCalculator } from '../../dist/gzclp-tracker/modules/plates.js'
+import { finishWorkout as saveCompletedWorkout, freshData, planRoutine } from '../../dist/gzclp-tracker/modules/program.js'
+import { makeBackup } from '../../dist/gzclp-tracker/modules/storage.js'
 import { kg } from '../../dist/gzclp-tracker/modules/views.js'
 
 const csv = await readFile(new URL('../../dist/gzclp-tracker/assets/plates.csv', import.meta.url), 'utf8')
 const calculator = new PlateCalculator(parseInventory(csv))
 const barLoad = ceiling => calculator.resolve('barbell', ceiling)
 const loadLabel = ceiling => `${kg(barLoad(ceiling).grams)} kg`
+
+test('workout charts switch axes and apply each range to the completed workout history', async ({ page }) => {
+  const now = new Date(2026, 7, 31, 12)
+  const dates = [[2, 27], [2, 28], [4, 20], [5, 30], [5, 31], [6, 20], [7, 30], [7, 31], [8, 20], [8, 23], [8, 24], [8, 30]]
+  const data = freshData()
+  for (const [index, [month, day]] of dates.entries()) {
+    const ended = new Date(2026, month - 1, day, 12)
+    const routine = index % 2 === 0 ? 'A' : 'C'
+    const exercises = planRoutine(calculator, data, routine)
+    for (const set of exercises.flatMap(exercise => exercise.sets)) {
+      set.status = 'COMPLETE'
+      set.reps = set.prescribed
+    }
+    const id = String(index + 1)
+    data.active = { id, routine, exercises, started: new Date(ended.getTime() - 60_000).toISOString() }
+    saveCompletedWorkout(data, calculator, id, ended.toISOString())
+  }
+
+  await page.clock.setFixedTime(now)
+  await page.goto('./#settings')
+  await page.locator('#import-file').setInputFiles({
+    name: 'chart-history.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(makeBackup(data))),
+  })
+  await page.getByRole('button', { name: 'Replace data' }).click()
+  await expect(page.getByText('Backup imported.')).toBeVisible()
+  await page.getByRole('link', { name: 'Charts' }).click()
+  const sessionMode = page.getByRole('radio', { name: 'Session number' })
+  const calendarMode = page.getByRole('radio', { name: 'Calendar date' })
+  const range = page.getByRole('combobox', { name: 'Range' })
+  const squat = page.locator('.chart-card').filter({ has: page.getByRole('heading', { name: 'Squat' }) })
+  const squatPoints = squat.getByRole('img')
+  const pulldown = page.locator('.chart-card').filter({ has: page.getByRole('heading', { name: 'Lat pulldown' }) })
+
+  await expect(sessionMode).toBeChecked()
+  await expect(range).toHaveValue('5')
+  await expect(range.locator('option')).toHaveText(['Last 5 sessions', 'Last 10 sessions', 'All'])
+  await expect(squat.getByRole('group', { name: 'Squat weight by session number' })).toBeVisible()
+  await expect(squatPoints).toHaveCount(5)
+  await expect(squatPoints.first()).toHaveAccessibleName(/^Session 8 ·/)
+  await expect(pulldown.getByRole('img')).toHaveCount(2)
+  await range.selectOption('10')
+  await expect(squatPoints).toHaveCount(10)
+  await range.selectOption('all')
+  await expect(squatPoints).toHaveCount(12)
+
+  await page.locator('.chart-axis-options').getByText('Calendar date').click()
+  await expect(calendarMode).toBeChecked()
+  await expect(range).toHaveValue('month')
+  await expect(range.locator('option')).toHaveText(['Last week', 'Last month', 'Last three months', 'Last 6 months', 'All'])
+  await expect(squat.getByRole('group', { name: 'Squat weight by calendar date' })).toBeVisible()
+  await expect(squatPoints).toHaveCount(5)
+  await expect(squatPoints.first()).toHaveAccessibleName(/^Session 8 ·/)
+  for (const [selection, count] of [['week', 2], ['three-months', 8], ['six-months', 11], ['all', 12]]) {
+    await range.selectOption(selection)
+    await expect(squatPoints).toHaveCount(count)
+  }
+  await range.selectOption('week')
+  await page.locator('.chart-axis-options').getByText('Session number').click()
+  await expect(range).toHaveValue('all')
+  await page.locator('.chart-axis-options').getByText('Calendar date').click()
+  await expect(range).toHaveValue('week')
+})
 
 async function chooseRoutine(page, routine) {
   await page.getByRole('button', { name: `GZCLP ${routine}`, exact: true }).click()

@@ -6,7 +6,7 @@ import {
 import { applyBackup, makeBackup, openStorage, readBackup, type Storage } from './storage.js'
 import { setupWakeLock } from './wake.js'
 import { dateTime, historyView, html, kg, settingsView, targetFeedback, workoutView } from './views.js'
-import { chartsView } from './charts.js'
+import { chartsView, dateRanges, sessionRanges, type ChartFilters } from './charts.js'
 
 const main = document.querySelector<HTMLElement>('#main')!
 const dialog = document.querySelector<HTMLDialogElement>('#dialog')!
@@ -25,6 +25,7 @@ let calculator: PlateCalculator
 let selectedRoutine: Routine = 'A'
 let filter: Routine | 'all' = 'all'
 let tierFilter: Tier | 'all' = 'all'
+const chartFilters: ChartFilters = { axis: 'session', dateRange: 'month', sessionRange: '5' }
 let historyId: string | null = null
 let overrides: Partial<Record<Tier, number>> = {}
 const opened = new Set<Tier>(['T1'])
@@ -65,7 +66,7 @@ function render(): void {
     else link.removeAttribute('aria-current')
   })
   if (current === 'history') main.innerHTML = historyView(data, filter, tierFilter, historyId)
-  else if (current === 'charts') main.innerHTML = chartsView(data.sessions)
+  else if (current === 'charts') main.innerHTML = chartsView(data.sessions, chartFilters)
   else if (current === 'settings') main.innerHTML = settingsView(data)
   else main.innerHTML = workoutView(data, routine(), plan(), opened, overrides)
 }
@@ -374,6 +375,18 @@ async function change(event: Event): Promise<void> {
   if (input.id === 'history-filter' || input.id === 'tier-filter') {
     if (input.id === 'history-filter') filter = input.value as Routine | 'all'
     else tierFilter = input.value as Tier | 'all'
+    render()
+    document.getElementById(input.id)?.focus()
+  } else if (input.name === 'chart-axis' || input.id === 'chart-range') {
+    if (input.name === 'chart-axis') {
+      chartFilters.axis = input.value === 'date' ? 'date' : 'session'
+    } else if (chartFilters.axis === 'date') {
+      const option = dateRanges.find(([value]) => value === input.value)
+      if (option) chartFilters.dateRange = option[0]
+    } else {
+      const option = sessionRanges.find(([value]) => value === input.value)
+      if (option) chartFilters.sessionRange = option[0]
+    }
     render()
     document.getElementById(input.id)?.focus()
   } else if (input.id === 'keep-awake') {
