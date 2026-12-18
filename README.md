@@ -34,14 +34,16 @@ In the repository's **Settings → Pages**, set **Build and deployment → Sourc
 
 1. Open the project URL in Chrome while online and wait for the tracker to finish loading.
 2. In Chrome's menu, select **Install app** or **Add to Home screen** and confirm. Launch the tracker from its home-screen icon.
-3. To check offline operation, enable airplane mode and reopen the tracker. The Workout, History, Settings, and backup controls are available offline once the first online setup completes.
+3. To check offline operation, enable airplane mode and reopen the tracker. Workout, History, Charts, Settings, and JSON backups are available offline once the first online setup completes.
 
 The tracker requests a screen wake lock while visible. Android can release or deny the lock, for example in power-saving mode. The header shows its status, and **Settings → Display** can turn the request off. [Screen Wake Lock API](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API)
 
 ## Log and back up workouts
 
-- Choose a routine, expand its exercises to preview sets, and confirm **Start workout**. Enter actual reps and mark each set ✓ COMPLETE or × FAIL. A warm-up marked **Not achievable** can be logged as FAIL with zero reps.
-- **Finish workout** saves the session after confirmation. If a failed work set triggers a Stage 3 reset, choose a new target now or before the next workout of that routine.
-- The sample inventory allows a minimum 5 kg change for barbells and machines, or 2.5 kg per dumbbell. Each default increment is smaller, so successful sessions repeat the current loads. Change increments in **Settings** or use **Edit target** in the workout.
-- Use **Settings → Export JSON** to save a backup to Downloads. On the same or another Android device, use **Settings → Import JSON** to choose the file and confirm replacement. Finish any active workout before importing. Backups contain completed workouts, settings, progression, and unresolved resets. An active draft is saved on its current device.
+- Choose a routine, expand its exercises to preview sets, and confirm **Start workout**. Enter actual reps and mark each set ✓ COMPLETE or × FAIL. If a warm-up target falls below the bar weight, the tracker schedules the empty bar.
+- **Finish workout** saves the session after confirmation. If a failed work set triggers a Stage 3 reset, use **Edit Target** on the affected tier to set its Stage 1 load. The tracker requires a new target before logging those sets or finishing the next workout.
+- **Discard Workout** removes an active workout after confirmation. **Delete** removes a completed workout from History and updates the charts. Deleting the latest session of a routine recalculates progression using the newest remaining session and the current settings. **Settings → Factory reset** clears completed sessions and progression after confirmation.
+- **Charts** plots work-set weight by exercise and date. Line colors identify tiers. Green points indicate all work sets were complete, and red points indicate at least one failed work set. T1 and T2 points show the logged stage.
+- When the inventory cannot accommodate the configured increase, successful sessions repeat the current load. Change increments in **Settings** or use **Edit target** in the workout.
+- Use **Settings → Export JSON** to save a backup to Downloads. On the same or another Android device, use **Settings → Import JSON** to choose the file and confirm replacement. Finish any active workout before importing. Backups contain completed workouts, settings, progression, and unresolved resets. An active draft is saved on its current device. The app still imports version 1 backups, including older warm-ups without a logged load.
 - Edit `src/web/assets/plates.csv` and rebuild to change the inventory. Quantities are individual plates. A 50 mm group consumes two plates, and a matched 30 mm group consumes four. Completed sessions preserve the loads and plates originally logged.

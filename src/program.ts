@@ -59,7 +59,10 @@ export type Next = {
   attempted: number | null
 }
 export type Progression = Partial<Record<Routine, Record<Tier, Next>>>
-export type Data = { settings: Settings; sessions: Session[]; progression: Progression; active: Workout | null }
+export type Data = {
+  settings: Settings; sessions: Session[]; progression: Progression
+  active: (Workout & { pendingTargets?: Tier[] }) | null
+}
 
 export const freshData = (): Data => ({
   settings: { increments: { ...defaultIncrements }, keepAwake: true },
@@ -84,22 +87,27 @@ function percentFloor(grams: number, percent: number): number {
 
 export function makeExercise(calculator: PlateCalculator, routine: Routine, tier: Tier, stage: Stage | null, requested: number): Exercise {
   const { name, equipment } = routines[routine][tier]
-  const load = calculator.resolve(equipment, requested)
+  requested = Math.max(requested, baseGrams[equipment])
+  const load = loadOrBase(calculator, equipment, requested)
   const warmups = tier === 'T3' ? [] : [10, 5, 3, 2].map((prescribed, index) => ({
     prescribed,
-    ceiling: index === 0 || load ? warmupCeiling(load?.grams ?? 0, index) : 0,
+    ceiling: warmupCeiling(load.grams, index),
   }))
   return {
     tier, name, equipment, stage, requested,
     sets: [
       ...warmups.map(({ ceiling, prescribed }, index): SetEntry => ({
-        kind: 'warmup', index, prescribed, ceiling, load: calculator.resolve(equipment, ceiling), reps: null, status: null,
+        kind: 'warmup', index, prescribed, ceiling, load: loadOrBase(calculator, equipment, ceiling), reps: null, status: null,
       })),
       ...workReps(tier, stage).map((prescribed, index): SetEntry => ({
         kind: 'work', index, prescribed, ceiling: requested, load, reps: null, status: null,
       })),
     ],
   }
+}
+
+export function loadOrBase(calculator: PlateCalculator, equipment: Equipment, ceiling: number): Loading {
+  return calculator.resolve(equipment, ceiling) ?? { grams: baseGrams[equipment], plates: [] }
 }
 
 export function planRoutine(calculator: PlateCalculator, data: Data, routine: Routine, overrides: Partial<Record<Tier, number>> = {}): Exercise[] {
@@ -125,6 +133,11 @@ export function lastSession(data: Data, routine: Routine): Session | undefined {
   return data.sessions.findLast(session => session.routine === routine)
 }
 
+export function pendingTargets(data: Data, routine: Routine): Tier[] {
+  if (data.active?.routine === routine) return data.active.pendingTargets ?? []
+  return tiers.filter(tier => data.progression[routine]?.[tier].grams === null)
+}
+
 export function previousSet(session: Session | undefined, tier: Tier, set: SetEntry): SetEntry | undefined {
   return session?.exercises.find(exercise => exercise.tier === tier)?.sets.find(
     previous => previous.kind === set.kind && previous.index === set.index,
@@ -134,9 +147,21 @@ export function previousSet(session: Session | undefined, tier: Tier, set: SetEn
 export function finishWorkout(data: Data, calculator: PlateCalculator, id: string, ended: string): void {
   const workout = data.active
   if (workout?.id !== id) throw new Error('This workout has already ended or changed.')
+  if (workout.pendingTargets?.length) throw new Error('Set the new Stage 1 targets via Edit Target.')
   if (workout.exercises.some(exercise => exercise.sets.some(set => !fullyLogged(set)))) {
     throw new Error('Enter actual reps and choose COMPLETE or FAIL for every set.')
   }
+  const { id: sessionId, routine, started, exercises } = workout
+  const endTime = Math.max(Date.parse(ended), Date.parse(started))
+  const session = { id: sessionId, routine, started, exercises, ended: new Date(endTime).toISOString() }
+  const progression = nextProgression(session, calculator, data.settings)
+  data.sessions.push(session)
+  data.sessions.sort((a, b) => a.ended.localeCompare(b.ended))
+  data.progression[routine] = progression
+  data.active = null
+}
+
+function nextProgression(workout: Workout, calculator: PlateCalculator, settings: Settings): Record<Tier, Next> {
   const next = {} as Record<Tier, Next>
   for (const exercise of workout.exercises) {
     const { tier, stage, equipment } = exercise
@@ -148,24 +173,41 @@ export function finishWorkout(data: Data, calculator: PlateCalculator, id: strin
       else next[tier] = { stage: stage === null ? null : stage === 1 ? 2 : 3, grams, reason: 'fail', attempted: null }
       continue
     }
-    const increment = data.settings.increments[routines[workout.routine][tier].increment]
+    const increment = settings.increments[routines[workout.routine][tier].increment]
     const attempted = Math.min(Number.MAX_SAFE_INTEGER, grams + increment)
     const resolved = calculator.resolve(equipment, attempted)?.grams ?? grams
     const reason = resolved === grams ? 'ceiling' : resolved > grams ? 'increase' : 'inventory'
     next[tier] = { stage, grams: resolved, reason, attempted }
   }
-  const endTime = Math.max(Date.parse(ended), Date.parse(workout.started))
-  data.sessions.push({ ...workout, ended: new Date(endTime).toISOString() })
-  data.sessions.sort((a, b) => a.ended.localeCompare(b.ended))
-  data.progression[workout.routine] = next
-  data.active = null
+  return next
 }
 
 export function saveReset(data: Data, calculator: PlateCalculator, routine: Routine, tier: Tier, requested: number): void {
+  if (!pendingTargets(data, routine).includes(tier)) throw new Error('This reset has already been resolved.')
+  const equipment = routines[routine][tier].equipment
+  requested = Math.max(requested, baseGrams[equipment])
   const next = data.progression[routine]?.[tier]
-  if (!next || next.reason !== 'reset' || next.grams !== null) throw new Error('This reset has already been resolved.')
-  const load = calculator.resolve(routines[routine][tier].equipment, requested)
-  if (!load) throw new Error('Enter a target at or above the equipment base.')
-  next.grams = load.grams
-  next.attempted = requested
+  if (next?.reason === 'reset' && next.grams === null) {
+    next.grams = loadOrBase(calculator, equipment, requested).grams
+    next.attempted = requested
+  }
+  const active = data.active
+  if (active?.routine === routine) {
+    active.exercises = active.exercises.map(exercise => exercise.tier === tier
+      ? makeExercise(calculator, routine, tier, 1, requested)
+      : exercise)
+    active.pendingTargets = active.pendingTargets?.filter(item => item !== tier)
+  }
+}
+
+export function deleteSession(data: Data, calculator: PlateCalculator, id: string): void {
+  const index = data.sessions.findIndex(session => session.id === id)
+  if (index === -1) throw new Error('This workout has already been deleted.')
+  const session = data.sessions[index]
+  const latest = lastSession(data, session.routine)
+  data.sessions.splice(index, 1)
+  if (latest?.id !== id) return
+  const previous = lastSession(data, session.routine)
+  if (previous) data.progression[session.routine] = nextProgression(previous, calculator, data.settings)
+  else delete data.progression[session.routine]
 }

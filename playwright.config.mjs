@@ -9,5 +9,5 @@ export default defineConfig({
     baseURL: url,
     launchOptions: { executablePath: process.env.GZCLP_CHROME || undefined },
   },
-  webServer: { command: 'npm run preview', url, reuseExistingServer: false },
+  webServer: { command: 'npm run preview', url, reuseExistingServer: !process.env.CI },
 })

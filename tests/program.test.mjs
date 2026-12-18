@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { parseInventory, parseKg, PlateCalculator } from '../dist/gzclp-tracker/modules/plates.js'
-import { finishWorkout, freshData, lastSession, makeExercise, planRoutine, previousSet, saveReset, workSets } from '../dist/gzclp-tracker/modules/program.js'
+import { deleteSession, finishWorkout, freshData, lastSession, makeExercise, planRoutine, previousSet, saveReset, workSets } from '../dist/gzclp-tracker/modules/program.js'
 import { applyBackup, makeBackup, readBackup } from '../dist/gzclp-tracker/modules/storage.js'
 
 const header = 'weightKg,diameterMm,color,quantity\n'
-const calculator = new PlateCalculator(parseInventory(readFileSync('src/web/assets/plates.csv', 'utf8')))
 const sample = rows => new PlateCalculator(parseInventory(header + rows))
+const calculator = sample(`25,50,red,2
+20,50,blue,2
+15,50,yellow,2
+10,50,green,4
+5,50,grey,4
+2.5,50,black,4
+5,30,red,4
+2.5,30,blue,4
+1.25,30,green,8`)
 
 test('every routine gets its independent seed stages, requested loads and achievable loads', () => {
   const expected = {
@@ -23,13 +30,16 @@ test('every routine gets its independent seed stages, requested loads and achiev
   }
 })
 
-test('warm-ups use the full resolved load and preserve unavailable rows', () => {
+test('warm-ups use the full resolved load and fall back to the empty bar', () => {
   const exercise = makeExercise(calculator, 'A', 'T2', 2, 36000)
   const warmups = exercise.sets.filter(set => set.kind === 'warmup')
   assert.deepEqual(warmups.map(set => [set.ceiling, set.prescribed, set.load?.grams]), [
-    [17000, 10, 17000], [16000, 5, undefined], [22400, 3, 22000], [28800, 2, 27000],
+    [17000, 10, 17000], [16000, 5, 17000], [22400, 3, 22000], [28800, 2, 27000],
   ])
-  assert.equal(makeExercise(calculator, 'A', 'T2', 2, 16999).sets[4].load, null)
+  assert.deepEqual(warmups[1].load, { grams: 17000, plates: [] })
+  const minimum = makeExercise(calculator, 'A', 'T2', 2, 16999)
+  assert.equal(minimum.requested, 17000)
+  assert.equal(workSets(minimum)[0].load.grams, 17000)
 })
 
 test('uses an exact solution where a largest-plate choice loses', () => {
@@ -165,4 +175,35 @@ test('a workout can leave both Stage 3 resets pending and resolve them independe
   assert.equal(restored.progression.D.T2.grams, null)
   saveReset(restored, calculator, 'D', 'T2', 22000)
   assert.deepEqual(planRoutine(calculator, restored, 'D').slice(0, 2).map(exercise => exercise.stage), [1, 1])
+})
+
+test('version 1 backups preserve both legacy unachievable warm-ups and new empty-bar warm-ups', () => {
+  const data = freshData()
+  session(data, 'A', 1)
+  const legacy = JSON.parse(JSON.stringify(makeBackup(data)))
+  const legacySet = legacy.sessions[0].exercises[1].sets[1]
+  legacySet.load = null
+  assert.equal(legacySet.status, 'FAIL')
+  assert.equal(legacySet.reps, 0)
+  assert.equal(readBackup(JSON.stringify(legacy)).sessions[0].exercises[1].sets[1].load, null)
+  const current = makeBackup(data)
+  assert.equal(current.version, 1)
+  assert.equal(readBackup(JSON.stringify(current)).sessions[0].exercises[1].sets[1].load.grams, 17000)
+})
+
+test('deleting the latest session restores progression from the newest remaining session', () => {
+  const data = freshData()
+  session(data, 'A', 1)
+  session(data, 'C', 2)
+  session(data, 'A', 3, ['T1'])
+  session(data, 'A', 4, ['T1'])
+  const unrelated = structuredClone(data.progression.C)
+  deleteSession(data, calculator, '1')
+  assert.equal(data.progression.A.T1.stage, 3)
+  deleteSession(data, calculator, '4')
+  assert.equal(data.progression.A.T1.stage, 2)
+  assert.deepEqual(data.progression.C, unrelated)
+  deleteSession(data, calculator, '3')
+  assert.equal(data.progression.A, undefined)
+  assert.deepEqual(readBackup(JSON.stringify(makeBackup(data))).progression, { C: unrelated })
 })

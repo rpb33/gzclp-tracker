@@ -1,11 +1,12 @@
-import { parseInventory, parseKg, PlateCalculator, baseGrams } from './plates.js'
+import { parseInventory, parseKg, PlateCalculator } from './plates.js'
 import {
-  finishWorkout, freshData, fullyLogged, incrementKeys, makeExercise, planRoutine,
-  routines, saveReset, tiers, type Data, type Routine, type SetEntry, type Status, type Tier,
+  deleteSession, finishWorkout, freshData, fullyLogged, incrementKeys, loadOrBase, makeExercise, pendingTargets, planRoutine,
+  routines, saveReset, type Data, type Routine, type SetEntry, type Status, type Tier,
 } from './program.js'
 import { applyBackup, makeBackup, openStorage, readBackup, type Storage } from './storage.js'
 import { setupWakeLock } from './wake.js'
-import { historyView, html, kg, settingsView, targetFeedback, workoutView } from './views.js'
+import { dateTime, historyView, html, kg, settingsView, targetFeedback, workoutView } from './views.js'
+import { chartsView } from './charts.js'
 
 const main = document.querySelector<HTMLElement>('#main')!
 const dialog = document.querySelector<HTMLDialogElement>('#dialog')!
@@ -44,9 +45,9 @@ function fail(error: unknown): void {
   tell(error instanceof Error ? error.message : 'The tracker could not save this change.')
 }
 
-function page(): 'workout' | 'history' | 'settings' {
+function page(): 'workout' | 'history' | 'charts' | 'settings' {
   const hash = location.hash.slice(1)
-  return hash === 'history' || hash === 'settings' ? hash : 'workout'
+  return hash === 'history' || hash === 'charts' || hash === 'settings' ? hash : 'workout'
 }
 
 function routine(): Routine {
@@ -64,6 +65,7 @@ function render(): void {
     else link.removeAttribute('aria-current')
   })
   if (current === 'history') main.innerHTML = historyView(data, filter, tierFilter, historyId)
+  else if (current === 'charts') main.innerHTML = chartsView(data.sessions)
   else if (current === 'settings') main.innerHTML = settingsView(data)
   else main.innerHTML = workoutView(data, routine(), plan(), opened, overrides)
 }
@@ -92,26 +94,28 @@ function openDialog(title: string, body: string, label: string, action: typeof d
   dialog.showModal()
 }
 
-const pendingTiers = (id: Routine): Tier[] => tiers.filter(tier => data.progression[id]?.[tier].grams === null)
-
-function editTarget(tier: Tier, id = routine(), reset = false): void {
+function editTarget(tier: Tier): void {
+  const id = routine()
   const activeId = data.active?.id
   const exercise = plan().find(item => item.tier === tier)!
+  const reset = pendingTargets(data, id).includes(tier)
   const equipment = routines[id][tier].equipment
   const { name } = routines[id][tier]
   const hasEntries = activeId && exercise.sets.some(set => set.reps !== null || set.status !== null)
   const noun = equipment === 'dumbbells' ? 'Target kg per dumbbell' : 'Target kg'
   const initial = reset ? '' : kg(exercise.requested)
-  openDialog(reset ? `Reset ${tier} · ${name}` : `Edit ${name} target`, `
-    ${reset ? '<p>Choose a starting load for Stage 1.</p>' : ''}
+  openDialog(`Edit ${name} target`, `
+    ${reset ? '<p>Set the new Stage 1 target.</p>' : ''}
     ${hasEntries ? '<p class="reset-note">Applying a new target clears every set logged for this exercise.</p>' : ''}
     <label class="dialog-field">${noun}<input name="target" type="number" inputmode="decimal" min="0" step="0.001" value="${initial}" required autofocus></label>
-    <p class="load-feedback" aria-live="polite"></p>`, reset ? 'Save reset target' : hasEntries ? 'Clear sets and apply' : 'Apply target', async form => {
+    <p class="load-feedback" aria-live="polite"></p>`, hasEntries ? 'Clear sets and apply' : 'Apply target', async form => {
     const requested = parseKg(String(new FormData(form).get('target')))
-    if (requested === null || requested < baseGrams[equipment]) throw new Error('Choose an achievable target first.')
+    if (requested === null) throw new Error('Enter a target weight first.')
     if (reset) {
       await update(latest => {
-        if (latest.active?.routine === id) throw new ChangedWorkout('This routine is already active.')
+        if (latest.active?.id !== activeId || !pendingTargets(latest, id).includes(tier)) {
+          throw new ChangedWorkout('This target has changed. Review the current workout.')
+        }
         saveReset(latest, calculator, id, tier, requested)
       })
     } else if (activeId) {
@@ -132,17 +136,13 @@ function editTarget(tier: Tier, id = routine(), reset = false): void {
     opened.add(tier)
     dialog.close()
     render()
-    if (reset) {
-      const pending = pendingTiers(id)
-      if (pending.length) editTarget(pending[0], id, true)
-    }
   })
   const input = dialog.querySelector<HTMLInputElement>('input')!
   const preview = dialog.querySelector<HTMLElement>('.load-feedback')!
   const submit = dialog.querySelector<HTMLButtonElement>('[type="submit"]')!
   const showLoad = () => {
     const requested = parseKg(input.value)
-    const load = requested === null ? null : calculator.resolve(equipment, requested)
+    const load = requested === null ? null : loadOrBase(calculator, equipment, requested)
     preview.innerHTML = targetFeedback(requested, equipment, load)
     submit.disabled = !load
   }
@@ -153,20 +153,17 @@ function editTarget(tier: Tier, id = routine(), reset = false): void {
 function start(): void {
   if (data.active) return
   const id = routine()
-  const pending = pendingTiers(id)
-  if (pending.length) {
-    editTarget(pending[0], id, true)
-    return
-  }
   const preview = plan()
+  const pending = pendingTargets(data, id)
   openDialog(`Start GZCLP ${id}?`, '<p>Your start time and each set are saved on this device.</p>', 'Confirm start', async () => {
     await update(latest => {
       if (latest.active) throw new ChangedWorkout('A workout is already active.')
-      if (tiers.some(tier => latest.progression[id]?.[tier].grams === null)) throw new ChangedWorkout('Set the pending reset targets first.')
       const exercises = planRoutine(calculator, latest, id, overrides)
-      if (JSON.stringify(exercises) !== JSON.stringify(preview)) throw new ChangedWorkout('This routine has changed. Review the updated plan before starting.')
-      if (exercises.some(exercise => exercise.requested < baseGrams[exercise.equipment])) throw new Error('Correct the work targets first.')
-      latest.active = { id: crypto.randomUUID(), routine: id, started: new Date().toISOString(), exercises }
+      const targets = pendingTargets(latest, id)
+      if (JSON.stringify([exercises, targets]) !== JSON.stringify([preview, pending])) {
+        throw new ChangedWorkout('This routine has changed. Review the updated plan before starting.')
+      }
+      latest.active = { id: crypto.randomUUID(), routine: id, started: new Date().toISOString(), exercises, pendingTargets: targets }
     })
     overrides = {}
     dialog.close()
@@ -187,6 +184,7 @@ function updateProgress(): void {
 function finish(): void {
   const active = data.active
   if (!active) return
+  if (active.pendingTargets?.length) return
   const missing = active.exercises.flatMap(exercise => exercise.sets).filter(set => !fullyLogged(set)).length
   if (missing) {
     tell(`Log actual reps and status for the remaining ${missing} ${missing === 1 ? 'set' : 'sets'}.`)
@@ -209,8 +207,48 @@ function finish(): void {
     dialog.close()
     render()
     tell('Workout saved.')
-    const pending = pendingTiers(active.routine)
-    if (pending.length) editTarget(pending[0], active.routine, true)
+  })
+}
+
+function discardWorkout(): void {
+  const id = data.active?.id
+  if (!id) return
+  openDialog('Discard workout?', '<p>Delete this active workout and all sets logged in it.</p>', 'Discard workout', async () => {
+    await update(latest => {
+      if (latest.active?.id !== id) throw new ChangedWorkout('This workout has already ended or changed.')
+      latest.active = null
+    })
+    dialog.close()
+    render()
+    tell('Workout discarded.')
+  })
+}
+
+function removeSession(id: string): void {
+  const session = data.sessions.find(item => item.id === id)
+  if (!session) return
+  const time = dateTime.format(new Date(session.ended))
+  openDialog('Delete workout?', `<p>Delete GZCLP ${session.routine} from ${html(time)}. Deleting the latest workout of a routine recalculates its progression.</p>`, 'Delete workout', async () => {
+    await update(latest => deleteSession(latest, calculator, id))
+    if (historyId === id) historyId = null
+    dialog.close()
+    render()
+    tell('Workout deleted.')
+  })
+}
+
+function factoryReset(): void {
+  openDialog('Factory reset?', '<p>Delete every completed workout and clear saved progression for all routines.</p>', 'Clear workout history', async () => {
+    await update(latest => {
+      latest.sessions = []
+      latest.progression = {}
+    })
+    selectedRoutine = data.active?.routine ?? 'A'
+    overrides = {}
+    historyId = null
+    dialog.close()
+    render()
+    tell('Workout history cleared.')
   })
 }
 
@@ -229,7 +267,8 @@ async function changeSet(row: HTMLElement, reps: number | null, status?: Status)
   if (!active || !original) return
   await update(latest => {
     const set = latest.active && findSet(latest.active.exercises, row)
-    if (latest.active?.id !== active.id || !set || set.ceiling !== original.ceiling) {
+    if (latest.active?.id !== active.id || !set || set.ceiling !== original.ceiling
+      || latest.active.pendingTargets?.some(tier => tier === row.dataset.tier)) {
       throw new ChangedWorkout('This set has changed. Review the current workout.')
     }
     set.reps = reps
@@ -315,7 +354,10 @@ async function click(event: MouseEvent): Promise<void> {
   }
   if (action === 'start') start()
   if (action === 'finish') finish()
-  if (action === 'target') editTarget(tier as Tier, routine(), !data.active && pendingTiers(routine()).includes(tier as Tier))
+  if (action === 'target') editTarget(tier as Tier)
+  if (action === 'discard') discardWorkout()
+  if (action === 'delete-session' && button.dataset.id) removeSession(button.dataset.id)
+  if (action === 'factory-reset') factoryReset()
   if (action === 'close-dialog' && !submitsPending) dialog.close()
   if (action === 'history-detail' || action === 'history-back') {
     historyId = action === 'history-detail' ? button.dataset.id! : null

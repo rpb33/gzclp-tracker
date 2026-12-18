@@ -76,12 +76,12 @@ export function readBackup(json: string): Backup {
         check(set.prescribed === (isWarmup ? [10, 5, 3, 2][k] : work[k - warmups]), `${label}.prescribed`)
         check(set.ceiling === ceiling, `${label}.ceiling`)
         check(integer(set.reps) && (set.status === 'FAIL' || set.status === 'COMPLETE'), `${label}.result`)
-        if (ceiling < base) {
-          check(set.load === null && set.status === 'FAIL' && set.reps === 0, `${label}.load`)
+        if (isWarmup && ceiling < base && set.load === null) {
+          check(set.status === 'FAIL' && set.reps === 0, `${label}.load`)
           continue
         }
         const load = object(set.load, `${label}.load`)
-        check(integer(load.grams, base) && load.grams <= ceiling, `${label}.load.grams`)
+        check(integer(load.grams, base) && load.grams <= Math.max(ceiling, base), `${label}.load.grams`)
         check(isWarmup || load.grams === workLoad.grams, `${label}.load.grams`)
         check(Array.isArray(load.plates), `${label}.load.plates`)
         let total = base
@@ -166,6 +166,11 @@ export class Storage {
       let failure: unknown
       request.onsuccess = () => {
         data = request.result ?? freshData()
+        for (const exercise of data.active?.exercises ?? []) {
+          for (const set of exercise.sets) {
+            set.load ??= { grams: baseGrams[exercise.equipment], plates: [] }
+          }
+        }
         if (!mutate) return
         try {
           mutate(data)

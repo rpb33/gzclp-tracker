@@ -1,0 +1,256 @@
+Generate a prompt for Codex to create a Progressive Web Application that will run on an Android phone.
+
+The phone screen should remain on while the app is open.
+
+The app should be served from my GitHub https://rpb33.github.io using GitHub Pages and Actions, in a repo called "gzclp-tracker"
+
+The app is for GZCLP (linear progression) workout tracking. Take design inspiration from the 'Strong' app.
+
+
+In GZCLP, there are four "Routine Types"
+1) GZCLP A
+T1 exercise
+exercise name: Squat
+exercise type: lower
+weight type: 50mm
+17 kg bar
+
+T2 exercise
+exercise name: Bench press
+exercise type: upper
+weight type: 50mm
+17 kg bar
+
+T3 exercise
+exercise name: Lat pulldown
+exercise type: pulling
+weight type: 50mm
+no bar (0kg)
+
+--
+
+2) GZCLP B
+T1 exercise
+exercise name: Overhead press
+exercise type: upper
+weight type: 50mm
+17 kg bar
+
+T2 exercise
+exercise name: Deadlift
+exercise type: lower
+weight type: 50mm
+17 kg bar
+
+T3 exercise
+exercise name: Bicep curl
+exercise type: pulling
+weight type: 30mm
+2 kg dumbbell per hand
+
+--
+
+3) GZCLP C
+T1 exercise
+exercise name: Bench press
+exercise type: upper
+weight type: 50mm
+17 kg bar
+
+T2 exercise
+exercise name: Squat
+exercise type: lower
+weight type: 50mm
+17 kg bar
+
+T3 exercise
+exercise name: Chest fly
+exercise type: pulling
+weight type: 30mm
+2 kg dumbbell per hand
+
+--
+
+4) GZCLP D
+T1 exercise
+exercise name: Deadlift
+exercise type: lower
+weight type: 50mm
+17 kg bar
+
+T2 exercise
+exercise name: Overhead press
+exercise type: upper
+weight type: 50mm
+17 kg bar
+
+T3 exercise
+exercise name: Seated row
+exercise type: pulling
+weight type: 50mm
+no bar (0kg)
+
+********
+
+barbell (50mm) weighs 17kg
+each dumbbell (30mm) weighs 2kg
+
+
+Record the start time and date when routine started. Ask for confirmation before starting routine
+Record the end time and date when routine ended. Ask for confirmation before ending routine.
+
+For each set, user must specify if the set was COMPLETE or FAIL.
+
+Show data inline from last session of that Routine Type, including weight, number of reps, and whether the set was COMPLETE or FAIL. In the event of a reset (failure on Stage 3 of T1 or T2), when the workout is finished, prompt the user for the desired target weight for the next session of that Routine Type. Following the reset, the next Routine will have fewer sets, so only show the history for the same number of sets as in Stage 1.
+
+IMPORTANT: Data (exercise history) should be stored locally on the phone.
+
+Need to be able to export the data in e.g. a json file that can be saved locally
+Exported file should be importable to the app, and overwrite the existing history
+
+
+-----------------
+PROGRESSION RULES
+-----------------
+
+For every set, show a toggle that the user will set to either COMPLETE (green checkmark) or FAIL (red X).
+
+
+Success progression rules
+-------------------------
+
+If ALL of the T1 sets record a COMPLETE, for the next time the Routine Type is selected add weight:
+- 4kg if the T1 is exercise type: lower
+- 2kg if the T1 is exercise type: upper
+Use the actual weight achievable with the plates available as the target weight. Set this as the target weight for the sets, and consider it for progression. Allow the target weight to be edited, and use recalculate the warmups steps accordingly
+
+
+If ALL of the T2 sets record a COMPLETE for the next time the Routine Type is selected add weight:
+- 2kg if the T2 is exercise type: lower
+- 1kg if the T2 is exercise type: upper
+Use the actual weight achievable with the plates available as the target weight. Set this as the target weight for the sets, and consider it for progression. Allow the target weight to be edited, and use recalculate the warmups steps accordingly
+
+If ALL of the T3 sets record a COMPLETE for the next time the Routine Type is selected add 1kg weight
+
+These are the default increment values. Allow the user to adjust via a Settings menu. Store settings in a local config file.
+
+
+Failure progression rules
+-------------------------
+
+Starting from Stage 1
+
+If ANY of the T1 sets record a FAIL, for the next time the Routine Type is selected, go to the next Stage keeping the weight the same.
+When T1 reset is reached (failure on any set in Stage 3), the next time the Routine Type is selected the app should prompt the user for the new starting weight, and go back to Stage 1 for T1
+
+If ANY of the T2 sets record a FAIL, for the next time the Routine Type is selected, go to the next Stage keeping the weight the same.
+When T2 reset is reached (failure on any set in Stage 3), the next time the Routine Type is selected the app should prompt the user for the new starting weight, and go back to Stage 1 for T2
+
+If ANY of the T3 sets record a FAIL, for the next time the Routine Type is selected, keep the weight the same.
+
+
+T1 progression
+Stage 1: Warmup & 4 Sets 4 Reps
+Stage 2: Warmup & 5 Sets 3 Reps
+Stage 3: Warmup & 6 Sets 2 Reps
+Reset
+
+T2 progression
+Stage 1: Warmup & 3 Sets 10 Reps
+Stage 2: Warmup & 3 Sets 8 Reps
+Stage 3: Warmup & 3 Sets 6 Reps
+Reset
+
+T3 progression
+2 Sets 10 Reps & 1 Set 15 Reps
+All COMPLETE: add 1kg
+Any FAIL: keep weight same for next time
+
+
+Set calculations
+----------------
+For T1 and T2, there should always be four warmup sets before the target weight reps
+Warmup set 1: 17 kg, 10 reps
+Warmup set 2: 50% of target weight, 5 reps
+Warmup set 3: 70% of target weight, 3 reps
+Warmup set 4: 90% of target weight, 2 reps
+
+
+Plate calculator
+----------------
+
+Calculate and compactly display the plates needed for each set based on my static inventory.
+
+This does not need to be user editable, but should be a single file in the codebase
+
+Example:
+weightKg,diameterMm,color,quantity
+25,50,red,2
+20,50,blue,2
+15,50,yellow,2
+10,50,green,4
+5,50,grey,4
+2.5,50,black,4
+5,30,red,4
+2.5,30,blue,4
+1.25,30,green,8
+
+- quantity = total number of individual physical plates available.
+- diameterMm must be 30 or 50.
+- color must be one of red, green, blue, yellow, grey, black.
+- Inventory is static and is edited in code only.
+- Do not mix 30mm and 50mm plates in one calculation.
+- Support multiple rows of the same weight with different colors if present.
+- Validate inventory during parsing, with clear developer errors for malformed rows.
+
+These percentages always apply to the FULL loaded weight, INCLUDING the bar, never only the removable plates.
+
+For every stage:
+- Find the highest achievable total weight <= that stage's percentage target.
+- Use the actual weight achievable with the plates available as the target weight. Set this as the target weight for the sets, and consider it for progression
+- Pre-populate the target weight based on the progression. Also allow manual update to the target weight, and then recalculate the warmup set weights and plates needed
+- Never exceed the stage target, even slightly.
+- Never use more plates than the selected inventory provides.
+- Preserve symmetric loading: 2 identical plates per barbell increment, or 4 identical plates per matched dumbbell-pair increment.
+- Optimize each stage independently; plates may be reused between stages.
+- Prefer the fewest plates when multiple configurations achieve the same highest weight.
+- If still tied, prefer heavier plates and then a deterministic inventory order.
+- If bar weight alone exceeds the stage target, show "Not achievable" instead of suggesting an overweight configuration.
+- If bar weight equals the stage target, show an empty-bar configuration.
+- If no valid plate additions exist, an empty bar is valid only when it does not exceed the stage target.
+- Use integer-based weight calculations (e.g. grams internally) to avoid floating point errors.
+- Implement an exact bounded optimization algorithm (bounded knapsack or equivalent), NOT a greedy heaviest-first algorithm. Guarantee closest possible weight without exceeding the target.
+- Keep computation responsive for normal home-gym inventories.
+
+
+Historical data viewer
+----------------------
+Crete a page in the app to view historical data
+- for each T1, T2, and T3 exercise show each session as a function of time, show target weight and number of COMPLETE and FAIL sets in that session
+- provide a browser that shows all sessions chronologically. Provide a filter to select the "Routine Type" (GZCLP A, GZCLP B, GZCLP C, or GZCLP D)
+
+
+
+Initialisation on first use (no historical data yet)
+--------------
+For the first time the app is used (i.e. there is no previously completed routine of that type), use:
+
+Routine type GZCLP A
+T1 Squat – Stage 1 – 57 kg
+T2 Bench press – Stage 2 – 36 kg
+T3 Lat pulldown – 30 kg
+
+Routine type GZCLP B
+T1 Overhead press  – Stage 2 – 27.5 kg
+T2 Deadlift – Stage 1 – 42 kg
+T3 Bicep curl – 8 kg per dumbbell
+
+Routine type GZCLP C
+T1 Bench press – Stage 1 – 36 kg
+T2 Squat – Stage 1 – 36 kg
+T3 Chest fly – 7 kg per dumbbell
+
+Routine type GZCLP D
+T1 Deadlift – Stage 1 – 54 kg
+T2 Overhead press – Stage 3 – 22 kg
+T3 Seated row – 35 kg
